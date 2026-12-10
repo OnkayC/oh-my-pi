@@ -2,6 +2,7 @@
 
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
+import { embeddedAddonFiles } from "../../natives/scripts/embed-native";
 
 export interface BridgeBuildTarget {
 	id: "darwin-arm64" | "darwin-x64" | "linux-x64" | "linux-arm64";
@@ -59,7 +60,9 @@ export async function buildHindsightAgentBridge(
 			);
 			continue;
 		}
+		const [platform, arch] = target.id.split("-");
 		const result = await Bun.build({
+			files: await embeddedAddonFiles({ platform: platform!, arch: arch! }),
 			entrypoints: [entrypoint],
 			root: repoRoot,
 			minify: { identifiers: true, keepNames: true },

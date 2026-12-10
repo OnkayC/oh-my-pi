@@ -49,6 +49,15 @@ jobs:
               restore-keys: |
                  hindsight-agent-bridge-bun-${{ runner.os }}-${{ runner.arch }}-${{ steps.bun.outputs.bun-version }}-
          - run: bun install --frozen-lockfile --filter @oh-my-pi/pi-coding-agent --ignore-scripts
+         - name: Fetch matching native addon
+           env:
+              TARGET: ${{ matrix.target_id }}
+           shell: bash
+           run: |
+              set -o pipefail
+              version="$(bun -e 'console.log(require("./packages/natives/package.json").version)')"
+              curl -fsSL "https://registry.npmjs.org/@oh-my-pi/pi-natives-${TARGET}/-/pi-natives-${TARGET}-${version}.tgz" \
+                 | tar -xzOf - "package/pi_natives.${TARGET}.node" > "packages/natives/native/pi_natives.${TARGET}.node"
          - name: Build Hindsight agent bridge
            env:
               RELEASE_TARGETS: ${{ matrix.target_id }}

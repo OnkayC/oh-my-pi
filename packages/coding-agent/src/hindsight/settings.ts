@@ -3,13 +3,9 @@
  * settings-panel order; `config/all-settings.ts` registers every domain.
  */
 import { register } from "../config/registry";
-import {
-	HINDSIGHT_DEFAULT_RECALL_TYPES,
-	HINDSIGHT_DEFAULTS,
-	HINDSIGHT_RECALL_BUDGETS,
-	HINDSIGHT_RETAIN_MODES,
-	HINDSIGHT_SCOPING_VALUES,
-} from "./defaults";
+
+const HINDSIGHT_RECALL_TYPES_DEFAULT: string[] = ["world", "experience"];
+const HINDSIGHT_CONVERSATION_TAGS_DEFAULT: string[] = [];
 
 /** Integer `HINDSIGHT_*` variables: base-10 `parseInt` prefix (`5000ms` → 5000, `2.5` → 2); other text is unset. */
 function parseEnvInteger(raw: string): number | undefined {
@@ -22,7 +18,7 @@ export const cfgHindsightApiUrl = register({
 	id: "hindsight.apiUrl",
 	env: "HINDSIGHT_API_URL",
 	type: "string",
-	default: HINDSIGHT_DEFAULTS.hindsightApiUrl ?? undefined,
+	default: "http://localhost:8888",
 	ui: {
 		tab: "memory",
 		group: "Hindsight",
@@ -67,8 +63,8 @@ export const cfgHindsightScoping = register({
 	id: "hindsight.scoping",
 	env: "HINDSIGHT_SCOPING",
 	type: "enum",
-	values: HINDSIGHT_SCOPING_VALUES,
-	default: HINDSIGHT_DEFAULTS.scoping,
+	values: ["global", "per-project", "per-project-tagged"] as const,
+	default: "per-project-tagged",
 	ui: {
 		tab: "memory",
 		group: "Hindsight",
@@ -97,6 +93,20 @@ export const cfgHindsightScoping = register({
 	},
 });
 
+export const cfgHindsightGlobalScope = register({
+	id: "hindsight.globalScope",
+	type: "boolean",
+	default: false,
+	ui: {
+		tab: "memory",
+		group: "Hindsight",
+		label: "Hindsight Global Scope",
+		description:
+			"Let retain and learn take scope: global, which stores a memory without the project tag so every project recalls it. Needs global or per-project-tagged scoping",
+		condition: "hindsightActive",
+	},
+});
+
 export const cfgHindsightBankMission = register({
 	id: "hindsight.bankMission",
 	env: "HINDSIGHT_BANK_MISSION",
@@ -114,7 +124,7 @@ export const cfgHindsightAutoRecall = register({
 	id: "hindsight.autoRecall",
 	env: "HINDSIGHT_AUTO_RECALL",
 	type: "boolean",
-	default: HINDSIGHT_DEFAULTS.autoRecall,
+	default: true,
 	ui: {
 		tab: "memory",
 		group: "Hindsight",
@@ -128,7 +138,7 @@ export const cfgHindsightAutoRetain = register({
 	id: "hindsight.autoRetain",
 	env: "HINDSIGHT_AUTO_RETAIN",
 	type: "boolean",
-	default: HINDSIGHT_DEFAULTS.autoRetain,
+	default: true,
 	ui: {
 		tab: "memory",
 		group: "Hindsight",
@@ -142,8 +152,8 @@ export const cfgHindsightRetainMode = register({
 	id: "hindsight.retainMode",
 	env: "HINDSIGHT_RETAIN_MODE",
 	type: "enum",
-	values: HINDSIGHT_RETAIN_MODES,
-	default: HINDSIGHT_DEFAULTS.retainMode,
+	values: ["full-session", "last-turn"] as const,
+	default: "full-session",
 	ui: {
 		tab: "memory",
 		group: "Hindsight",
@@ -165,95 +175,97 @@ export const cfgHindsightRetainEveryNTurns = register({
 	id: "hindsight.retainEveryNTurns",
 	env: { name: "HINDSIGHT_RETAIN_EVERY_N_TURNS", parse: parseEnvInteger },
 	type: "number",
-	default: HINDSIGHT_DEFAULTS.retainEveryNTurns,
+	default: 3,
 });
 
 export const cfgHindsightRetainOverlapTurns = register({
 	id: "hindsight.retainOverlapTurns",
 	type: "number",
-	default: HINDSIGHT_DEFAULTS.retainOverlapTurns,
+	default: 2,
 });
 
-export const cfgHindsightRetainContext = register({
-	id: "hindsight.retainContext",
-	type: "string",
-	default: HINDSIGHT_DEFAULTS.retainContext,
+export const cfgHindsightRetainContext = register({ id: "hindsight.retainContext", type: "string", default: "omp" });
+
+export const cfgHindsightConversationTags = register({
+	id: "hindsight.conversationTags",
+	type: "array",
+	default: HINDSIGHT_CONVERSATION_TAGS_DEFAULT,
 });
 
 export const cfgHindsightRecallBudget = register({
 	id: "hindsight.recallBudget",
 	env: "HINDSIGHT_RECALL_BUDGET",
 	type: "enum",
-	values: HINDSIGHT_RECALL_BUDGETS,
-	default: HINDSIGHT_DEFAULTS.recallBudget,
+	values: ["low", "mid", "high"] as const,
+	default: "mid",
 });
 
 export const cfgHindsightRecallMaxTokens = register({
 	id: "hindsight.recallMaxTokens",
 	env: { name: "HINDSIGHT_RECALL_MAX_TOKENS", parse: parseEnvInteger },
 	type: "number",
-	default: HINDSIGHT_DEFAULTS.recallMaxTokens,
+	default: 1024,
 });
 
 export const cfgHindsightRecallContextTurns = register({
 	id: "hindsight.recallContextTurns",
 	env: { name: "HINDSIGHT_RECALL_CONTEXT_TURNS", parse: parseEnvInteger },
 	type: "number",
-	default: HINDSIGHT_DEFAULTS.recallContextTurns,
+	default: 1,
 });
 
 export const cfgHindsightRecallMaxQueryChars = register({
 	id: "hindsight.recallMaxQueryChars",
 	env: { name: "HINDSIGHT_RECALL_MAX_QUERY_CHARS", parse: parseEnvInteger },
 	type: "number",
-	default: HINDSIGHT_DEFAULTS.recallMaxQueryChars,
+	default: 800,
 });
 
 export const cfgHindsightRecallTypes = register({
 	id: "hindsight.recallTypes",
 	type: "array",
-	default: HINDSIGHT_DEFAULT_RECALL_TYPES,
+	default: HINDSIGHT_RECALL_TYPES_DEFAULT,
 });
 
 export const cfgHindsightDebug = register({
 	id: "hindsight.debug",
 	env: "HINDSIGHT_DEBUG",
 	type: "boolean",
-	default: HINDSIGHT_DEFAULTS.debug,
+	default: false,
 });
 
 export const cfgHindsightRequestTimeoutMs = register({
 	id: "hindsight.requestTimeoutMs",
 	env: { name: "HINDSIGHT_REQUEST_TIMEOUT_MS", parse: parseEnvInteger },
 	type: "number",
-	default: HINDSIGHT_DEFAULTS.requestTimeoutMs,
+	default: 30_000,
 });
 
 export const cfgHindsightReflectTimeoutMs = register({
 	id: "hindsight.reflectTimeoutMs",
 	env: { name: "HINDSIGHT_REFLECT_TIMEOUT_MS", parse: parseEnvInteger },
 	type: "number",
-	default: HINDSIGHT_DEFAULTS.reflectTimeoutMs,
+	default: 120_000,
 });
 
 export const cfgHindsightRecallTimeoutMs = register({
 	id: "hindsight.recallTimeoutMs",
 	env: { name: "HINDSIGHT_RECALL_TIMEOUT_MS", parse: parseEnvInteger },
 	type: "number",
-	default: HINDSIGHT_DEFAULTS.recallTimeoutMs,
+	default: 30_000,
 });
 
 export const cfgHindsightRetainTimeoutMs = register({
 	id: "hindsight.retainTimeoutMs",
 	env: { name: "HINDSIGHT_RETAIN_TIMEOUT_MS", parse: parseEnvInteger },
 	type: "number",
-	default: HINDSIGHT_DEFAULTS.retainTimeoutMs,
+	default: 60_000,
 });
 
 export const cfgHindsightMentalModelsEnabled = register({
 	id: "hindsight.mentalModelsEnabled",
 	type: "boolean",
-	default: HINDSIGHT_DEFAULTS.mentalModelsEnabled,
+	default: true,
 	ui: {
 		tab: "memory",
 		group: "Hindsight",
@@ -267,7 +279,7 @@ export const cfgHindsightMentalModelsEnabled = register({
 export const cfgHindsightMentalModelAutoSeed = register({
 	id: "hindsight.mentalModelAutoSeed",
 	type: "boolean",
-	default: HINDSIGHT_DEFAULTS.mentalModelAutoSeed,
+	default: true,
 	ui: {
 		tab: "memory",
 		group: "Hindsight",
@@ -278,8 +290,44 @@ export const cfgHindsightMentalModelAutoSeed = register({
 	},
 });
 
+/** Hindsight's accepted `max_tokens` range for mental-model create/update. */
+const MENTAL_MODEL_MAX_TOKENS_MIN = 256;
+const MENTAL_MODEL_MAX_TOKENS_MAX = 8192;
+
+function isMentalModelMaxTokens(value: unknown): value is number {
+	return (
+		typeof value === "number" &&
+		Number.isInteger(value) &&
+		value >= MENTAL_MODEL_MAX_TOKENS_MIN &&
+		value <= MENTAL_MODEL_MAX_TOKENS_MAX
+	);
+}
+
+/**
+ * Server-side completion budget for reflect/refresh of auto-seeded mental models; overrides each
+ * built-in seed's `max_tokens` when set. Applied only when a model is created (seeding is create-only).
+ */
+export const cfgHindsightMentalModelMaxTokens = register({
+	id: "hindsight.mentalModelMaxTokens",
+	env: {
+		name: "HINDSIGHT_MENTAL_MODEL_MAX_TOKENS",
+		parse: raw => {
+			const value = parseEnvInteger(raw);
+			return isMentalModelMaxTokens(value) ? value : undefined;
+		},
+	},
+	type: "number",
+	default: undefined,
+	validate: raw => {
+		if (raw === undefined || raw === null || isMentalModelMaxTokens(raw)) return;
+		throw new Error(
+			`Invalid hindsight.mentalModelMaxTokens: expected an integer from ${MENTAL_MODEL_MAX_TOKENS_MIN} to ${MENTAL_MODEL_MAX_TOKENS_MAX}, got ${Bun.inspect(raw)}.`,
+		);
+	},
+});
+
 export const cfgHindsightMentalModelMaxRenderChars = register({
 	id: "hindsight.mentalModelMaxRenderChars",
 	type: "number",
-	default: HINDSIGHT_DEFAULTS.mentalModelMaxRenderChars,
+	default: 16_000,
 });

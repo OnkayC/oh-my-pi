@@ -15,9 +15,12 @@ import {
 	cfgHindsightBankId,
 	cfgHindsightBankIdPrefix,
 	cfgHindsightBankMission,
+	cfgHindsightConversationTags,
 	cfgHindsightDebug,
+	cfgHindsightGlobalScope,
 	cfgHindsightMentalModelAutoSeed,
 	cfgHindsightMentalModelMaxRenderChars,
+	cfgHindsightMentalModelMaxTokens,
 	cfgHindsightMentalModelsEnabled,
 	cfgHindsightRecallBudget,
 	cfgHindsightRecallContextTurns,
@@ -45,6 +48,8 @@ export interface HindsightConfig {
 	bankId: string | null;
 	bankIdPrefix: string;
 	scoping: HindsightScoping;
+	/** Whether `retain`/`learn` may store `scope: "global"` items untagged; opt-in through `hindsight.globalScope`. */
+	globalScope: boolean;
 	bankMission: string;
 	retainMission: string | null;
 
@@ -55,6 +60,7 @@ export interface HindsightConfig {
 	retainEveryNTurns: number;
 	retainOverlapTurns: number;
 	retainContext: string;
+	conversationTags: string[];
 
 	recallBudget: "low" | "mid" | "high";
 	recallMaxTokens: number;
@@ -77,6 +83,8 @@ export interface HindsightConfig {
 	mentalModelsEnabled: boolean;
 	mentalModelAutoSeed: boolean;
 	mentalModelMaxRenderChars: number;
+	/** Completion budget for newly seeded mental models; unset keeps each seed's built-in `max_tokens`. */
+	mentalModelMaxTokens?: number;
 }
 
 /**
@@ -84,6 +92,12 @@ export interface HindsightConfig {
  * through the setting definitions (`hindsight/settings.ts`); invalid values fall back to defaults.
  */
 export function loadHindsightConfig(settings: Settings): HindsightConfig {
+	const conversationTags: string[] = [];
+	for (const tag of cfgHindsightConversationTags.get(settings)) {
+		if (typeof tag !== "string") continue;
+		const trimmed = tag.trim();
+		if (trimmed) conversationTags.push(trimmed);
+	}
 	const config: HindsightConfig = {
 		hindsightApiUrl: cfgHindsightApiUrl.get(settings) ?? null,
 		hindsightApiToken: cfgHindsightApiToken.get(settings) ?? null,
@@ -91,6 +105,7 @@ export function loadHindsightConfig(settings: Settings): HindsightConfig {
 		bankId: cfgHindsightBankId.get(settings) ?? null,
 		bankIdPrefix: cfgHindsightBankIdPrefix.get(settings) ?? "",
 		scoping: cfgHindsightScoping.get(settings),
+		globalScope: cfgHindsightGlobalScope.get(settings),
 		bankMission: cfgHindsightBankMission.get(settings) ?? "",
 		retainMission: cfgHindsightRetainMission.get(settings) ?? null,
 
@@ -101,6 +116,7 @@ export function loadHindsightConfig(settings: Settings): HindsightConfig {
 		retainEveryNTurns: cfgHindsightRetainEveryNTurns.get(settings),
 		retainOverlapTurns: cfgHindsightRetainOverlapTurns.get(settings),
 		retainContext: cfgHindsightRetainContext.get(settings),
+		conversationTags,
 
 		recallBudget: cfgHindsightRecallBudget.get(settings),
 		recallMaxTokens: cfgHindsightRecallMaxTokens.get(settings),
@@ -119,6 +135,7 @@ export function loadHindsightConfig(settings: Settings): HindsightConfig {
 		mentalModelsEnabled: cfgHindsightMentalModelsEnabled.get(settings),
 		mentalModelAutoSeed: cfgHindsightMentalModelAutoSeed.get(settings),
 		mentalModelMaxRenderChars: cfgHindsightMentalModelMaxRenderChars.get(settings),
+		mentalModelMaxTokens: cfgHindsightMentalModelMaxTokens.get(settings),
 	};
 
 	return config;

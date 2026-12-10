@@ -1,6 +1,7 @@
 import * as prompt from "@oh-my-pi/pi-utils/prompt";
 import { ensureBankExists } from "../hindsight/bank";
 import {
+	HINDSIGHT_RECALL_MAX_QUERY_TOKENS,
 	composeRecallQuery,
 	formatCurrentTime,
 	formatMemories,
@@ -210,7 +211,12 @@ async function userPromptContext(
 		[{ role: "user", content: input.prompt }],
 		runtime.config.hindsight.recallContextTurns,
 	);
-	const truncated = truncateRecallQuery(query, input.prompt, runtime.config.hindsight.recallMaxQueryChars);
+	const truncated = truncateRecallQuery(
+		query,
+		input.prompt,
+		runtime.config.hindsight.recallMaxQueryChars,
+		HINDSIGHT_RECALL_MAX_QUERY_TOKENS,
+	);
 	try {
 		const response = await runtime.client.recall(runtime.scope.bankId, truncated, {
 			budget: runtime.config.hindsight.recallBudget,

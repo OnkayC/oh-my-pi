@@ -50,6 +50,8 @@ function pick<T extends string>(value: unknown, allowed: readonly T[]): T | unde
 /** Resolve validated config without inheriting ambient OMP environment overrides. */
 export function resolveHindsightConfig(input: HindsightConfigInput): HindsightConfig {
 	return {
+		globalScope: input.globalScope ?? false,
+		conversationTags: input.conversationTags ?? [],
 		hindsightApiUrl: input.hindsightApiUrl ?? HINDSIGHT_DEFAULTS.hindsightApiUrl,
 		hindsightApiToken: input.hindsightApiToken ?? HINDSIGHT_DEFAULTS.hindsightApiToken,
 		bankId: input.bankId ?? HINDSIGHT_DEFAULTS.bankId,
