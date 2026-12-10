@@ -1,14 +1,14 @@
 #!/usr/bin/env bun
 
-import packageJson from "../../package.json" with { type: "json" };
 import { loadBridgeConfig } from "./config";
 import { BRIDGE_HARNESSES } from "./hook-state";
 import { type HookEvent, handleHook } from "./hooks";
 import { runMcpServer } from "./mcp";
 import { createBridgeRuntime, ensureBridgeBankAndModels, listVisibleMentalModels } from "./runtime";
 import skillText from "./SKILL.md" with { type: "text" };
+import bridgeVersion from "./version.json" with { type: "json" };
 
-const VERSION = packageJson.version;
+const VERSION = bridgeVersion.version;
 const HOOK_EVENTS: readonly HookEvent[] = ["session-start", "user-prompt-submit", "stop", "session-end"];
 
 function requiredChoice<T extends string>(value: string | undefined, choices: readonly T[], label: string): T {

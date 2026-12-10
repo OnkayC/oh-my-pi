@@ -24,7 +24,7 @@ jobs:
             include:
                - { os: ubuntu-24.04, target_id: linux-x64 }
                - { os: ubuntu-24.04-arm, target_id: linux-arm64 }
-               - { os: macos-14, target_id: darwin-arm64 }
+               - { os: macos-15, target_id: darwin-arm64 }
                - { os: macos-15-intel, target_id: darwin-x64 }
       runs-on: ${{ matrix.os }}
       env:
@@ -39,7 +39,7 @@ jobs:
          - name: Verify release tag matches bridge version
            shell: bash
            run: |
-              version="$(bun -e 'console.log(require("./packages/coding-agent/package.json").version)')"
+              version="$(bun -e 'console.log(require("./packages/coding-agent/src/hindsight-agent-bridge/version.json").version)')"
               test "${GITHUB_REF_NAME}" = "hindsight-agent-bridge-v${version}"
          - name: Cache Bun dependencies
            uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
@@ -140,7 +140,7 @@ jobs:
          fail-fast: false
          matrix:
             include:
-               - { os: macos-14, target_id: darwin-arm64 }
+               - { os: macos-15, target_id: darwin-arm64 }
                - { os: macos-15-intel, target_id: darwin-x64 }
       runs-on: ${{ matrix.os }}
       permissions:
