@@ -7,7 +7,7 @@ import recallDescription from "../prompts/tools/recall.md" with { type: "text" }
 import reflectDescription from "../prompts/tools/reflect.md" with { type: "text" };
 import retainDescription from "../prompts/tools/retain.md" with { type: "text" };
 import type { BridgeConfig } from "./config";
-import type { BridgeHarness } from "./hook-state";
+import { type BridgeHarness, requiresSessionBinding } from "./hook-state";
 import { resolveBridgeToolRuntime } from "./runtime";
 
 interface BridgeToolResult {
@@ -26,7 +26,7 @@ export function createMcpServer(config: BridgeConfig, harness: BridgeHarness): M
 	const server = new McpServer({ name: "hindsight-agent-bridge", version: "1" });
 	const sessionId = z.string().trim().min(1).describe("host session ID from the latest Hindsight hook binding");
 	const sessionScope = z.object({
-		session_id: harness === "codex" ? sessionId : sessionId.optional(),
+		session_id: requiresSessionBinding(harness) ? sessionId : sessionId.optional(),
 		cwd: z.string().trim().min(1).describe("absolute current project working directory"),
 	});
 	const recallInput = z.object({

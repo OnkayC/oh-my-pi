@@ -60,11 +60,17 @@ beforeEach(async () => {
 		}),
 		{ mode: 0o600 },
 	);
-	mcpServer = createMcpServer(loadBridgeConfig(), "codex");
+	await connect("codex");
+});
+
+async function connect(harness: "codex" | "claude" | "antigravity") {
+	await client?.close();
+	await mcpServer?.close();
+	mcpServer = createMcpServer(loadBridgeConfig(), harness);
 	client = new Client({ name: "bridge-test", version: "1" });
 	const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
 	await Promise.all([mcpServer.connect(serverTransport), client.connect(clientTransport)]);
-});
+}
 
 afterEach(async () => {
 	await client?.close();
@@ -78,6 +84,32 @@ afterEach(async () => {
 });
 
 describe("Hindsight agent bridge MCP server", () => {
+	it.each(["claude", "antigravity"] as const)("requires the exact %s hook binding for MCP", async harness => {
+		await connect(harness);
+		const scope = { session_id: "new-host", cwd: "/work/config" };
+		const payload =
+			harness === "claude"
+				? scope
+				: {
+						conversationId: scope.session_id,
+						cwd: scope.cwd,
+						transcriptPath: path.join(
+							tempRoot,
+							"antigravity-cli/brain/new-host/.system_generated/logs/transcript.jsonl",
+						),
+					};
+		await handleHook(harness, "session-start", payload);
+		const requestCount = requests.length;
+		for (const rejected of [{ cwd: scope.cwd }, { ...scope, cwd: "/work/other" }]) {
+			const outcome = await client.callTool({ name: "recall", arguments: { scope: rejected, query: "private" } });
+			expect(outcome.isError).toBe(true);
+		}
+		expect(requests).toHaveLength(requestCount);
+		const result = await client.callTool({ name: "recall", arguments: { scope, query: "policy" } });
+		expect(JSON.stringify(result.content)).toContain("Scoped memory");
+		expect(requests.at(-1)?.body).toMatchObject({ tags: ["project:config"] });
+	});
+
 	it("scopes all three tools to their hook session instead of the server working directory", async () => {
 		const scope = { session_id: "tool-session", cwd: "/work/config" };
 		await handleHook("codex", "session-start", scope);

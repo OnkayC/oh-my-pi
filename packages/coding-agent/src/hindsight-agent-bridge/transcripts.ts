@@ -79,6 +79,41 @@ function grokEntry(value: unknown): HindsightMessage[] {
 	return output;
 }
 
+function claudeEntry(value: unknown, sessionId: string): HindsightMessage[] {
+	const entry = record(value);
+	if (!entry || entry.isMeta || entry.isSidechain || entry.isCompactSummary) return [];
+	if (
+		(entry.sessionId && entry.sessionId !== sessionId) ||
+		(entry.requestSessionId && entry.requestSessionId !== sessionId)
+	) {
+		return [];
+	}
+	const role = entry.type;
+	if (role !== "user" && role !== "assistant") return [];
+	const content = record(entry.message)?.content;
+	const text = textContent(Array.isArray(content) ? content.filter(block => record(block)?.type === "text") : content);
+	const message = normalizedMessage(role, text, timestamp(entry.timestamp));
+	return message ? [message] : [];
+}
+
+function antigravityEntry(value: unknown): HindsightMessage[] {
+	const entry = record(value);
+	if (!entry) return [];
+	const message = record(entry.message);
+	const role = entry.role ?? message?.role ?? entry.type;
+	const content = entry.content ?? entry.text ?? message?.content ?? message?.text;
+	if (typeof content !== "string") return [];
+	let turn: HindsightMessage | undefined;
+	if (role === "user" || role === "USER_INPUT") {
+		const request = /<USER_REQUEST>([\s\S]*?)<\/USER_REQUEST>/.exec(content);
+		const text = request?.[1] ?? content.replace(/<ADDITIONAL_METADATA>[\s\S]*?<\/ADDITIONAL_METADATA>/g, "");
+		turn = normalizedMessage("user", text, timestamp(entry.timestamp));
+	} else if (role === "assistant" || role === "model" || role === "PLANNER_RESPONSE") {
+		turn = normalizedMessage("assistant", content, timestamp(entry.timestamp));
+	}
+	return turn ? [turn] : [];
+}
+
 async function parseJsonLines(
 	filePath: string,
 	parser: (value: unknown) => HindsightMessage[],
@@ -100,6 +135,14 @@ export async function parseCodexTranscript(filePath: string): Promise<HindsightM
 
 export async function parseGrokTranscript(filePath: string): Promise<HindsightMessage[]> {
 	return await parseJsonLines(filePath, grokEntry);
+}
+
+export function parseClaudeTranscript(filePath: string, sessionId: string): Promise<HindsightMessage[]> {
+	return parseJsonLines(filePath, value => claudeEntry(value, sessionId));
+}
+
+export function parseAntigravityTranscript(filePath: string): Promise<HindsightMessage[]> {
+	return parseJsonLines(filePath, antigravityEntry);
 }
 
 export function expectedGrokTranscriptPath(

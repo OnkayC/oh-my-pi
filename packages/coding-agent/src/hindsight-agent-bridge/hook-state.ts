@@ -5,7 +5,12 @@ import * as path from "node:path";
 import type { BankScope } from "../hindsight/bank";
 import { resolvePrimaryProjectRoot } from "../hindsight/project-root";
 
-export type BridgeHarness = "amp" | "codex" | "grok";
+export const BRIDGE_HARNESSES = ["amp", "antigravity", "claude", "codex", "grok"] as const;
+export type BridgeHarness = (typeof BRIDGE_HARNESSES)[number];
+
+export function requiresSessionBinding(harness: BridgeHarness): boolean {
+	return harness !== "amp" && harness !== "grok";
+}
 
 export interface TranscriptCursor {
 	source: string;

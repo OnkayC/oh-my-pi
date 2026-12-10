@@ -128,7 +128,131 @@ function retains(): CapturedRequest[] {
 	);
 }
 
+async function nativeHook(harness: string, event: string, payload: object): Promise<string> {
+	const entry = path.join(import.meta.dir, "../src/hindsight-agent-bridge/cli.ts");
+	const child = Bun.spawn([process.execPath, "--no-env-file", entry, "hook", harness, event], {
+		env: {
+			HOME: tempRoot,
+			XDG_CACHE_HOME: path.join(tempRoot, "cache"),
+			HINDSIGHT_BRIDGE_CONFIG: path.join(tempRoot, "bridge.json"),
+		},
+		stdin: new Blob([JSON.stringify(payload)]),
+		stdout: "pipe",
+		stderr: "pipe",
+	});
+	const [stdout, stderr, code] = await Promise.all([child.stdout.text(), child.stderr.text(), child.exited]);
+	expect(code).toBe(0);
+	expect(stderr).toBe("");
+	return stdout;
+}
+
 describe("Hindsight bridge lifecycle hooks", () => {
+	it("recalls in Claude Code and flushes only its own human and assistant text on exit", async () => {
+		await writeBridgeConfig();
+		const payload = {
+			session_id: "claude-session",
+			cwd: "/work/config",
+			transcript_path: path.join(tempRoot, "claude.jsonl"),
+		};
+		await nativeHook("claude", "session-start", { ...payload, hook_event_name: "SessionStart" });
+		const recall = await nativeHook("claude", "user-prompt-submit", {
+			...payload,
+			hook_event_name: "UserPromptSubmit",
+			prompt: "Claude project question",
+		});
+		expect(JSON.parse(recall).hookSpecificOutput).toMatchObject({
+			hookEventName: "UserPromptSubmit",
+			additionalContext: expect.stringContaining("Alpha policy"),
+		});
+		await fs.writeFile(
+			payload.transcript_path,
+			[
+				{ type: "user", sessionId: "parent", message: { content: "Inherited private history" } },
+				{ type: "user", isCompactSummary: true, message: { content: "Generated summary" } },
+				{ type: "user", message: { content: "Claude project question" } },
+				{ type: "assistant", isSidechain: true, message: { content: "Side agent content" } },
+				{ type: "user", message: { content: [{ type: "tool_result", content: "Raw tool output" }] } },
+				{
+					type: "assistant",
+					message: {
+						content: [
+							{ type: "thinking", thinking: "Hidden reasoning" },
+							{ type: "text", text: "Claude project answer" },
+						],
+					},
+				},
+			]
+				.map(row => JSON.stringify(row))
+				.join("\n"),
+		);
+		await nativeHook("claude", "stop", { ...payload, hook_event_name: "Stop" });
+		expect(retains()).toHaveLength(0);
+		await nativeHook("claude", "session-end", { ...payload, hook_event_name: "SessionEnd" });
+		expect(retains()).toHaveLength(1);
+		expect(retains()[0]?.body).toMatchObject({
+			items: [
+				{
+					content:
+						"[role: user]\nClaude project question\n[user:end]\n\n[role: assistant]\nClaude project answer\n[assistant:end]",
+					tags: ["project:config"],
+					metadata: { harness: "claude" },
+				},
+			],
+		});
+	});
+
+	it("injects Antigravity CLI memory once and retains a single completed turn at Stop", async () => {
+		await writeBridgeConfig();
+		const transcriptPath = path.join(
+			tempRoot,
+			"antigravity-cli/brain/agy-session/.system_generated/logs/transcript.jsonl",
+		);
+		const payload = { conversationId: "agy-session", cwd: "/work/config", transcriptPath };
+		const offHost = await nativeHook("antigravity", "session-start", {
+			...payload,
+			transcriptPath: transcriptPath.replace("antigravity-cli", "antigravity-ide"),
+		});
+		expect(offHost).toBe("");
+		expect(requests).toHaveLength(0);
+		await fs.mkdir(path.dirname(transcriptPath), { recursive: true });
+		const user = JSON.stringify({
+			type: "USER_INPUT",
+			content: "<USER_REQUEST>Agy project question</USER_REQUEST><ADDITIONAL_METADATA>Noise</ADDITIONAL_METADATA>",
+		});
+		await fs.writeFile(transcriptPath, user);
+		await nativeHook("antigravity", "session-start", { ...payload, lastUserInput: "Agy project question" });
+		const invocation = { ...payload, hookEventName: "PreInvocation", lastUserInput: "Agy project question" };
+		const recall = await nativeHook("antigravity", "user-prompt-submit", invocation);
+		expect(JSON.parse(recall)).toEqual({
+			injectSteps: [{ systemMessage: { systemMessage: expect.stringContaining("Alpha policy") } }],
+		});
+		expect(recall).toContain("agy-session");
+		expect(await nativeHook("antigravity", "user-prompt-submit", invocation)).toBe("");
+		expect(requests.find(request => request.path.endsWith("/recall"))?.body).toMatchObject({
+			query: "Agy project question",
+			tags: ["project:config"],
+		});
+		await fs.appendFile(
+			transcriptPath,
+			"\n" + JSON.stringify({ type: "PLANNER_RESPONSE", content: "Agy project answer" }),
+		);
+		await nativeHook("antigravity", "stop", { ...payload, fullyIdle: false });
+		expect(retains()).toHaveLength(0);
+		await nativeHook("antigravity", "stop", { ...payload, fullyIdle: true });
+		await nativeHook("antigravity", "stop", { ...payload, fullyIdle: true });
+		expect(retains()).toHaveLength(1);
+		expect(retains()[0]?.body).toMatchObject({
+			items: [
+				{
+					content:
+						"[role: user]\nAgy project question\n[user:end]\n\n[role: assistant]\nAgy project answer\n[assistant:end]",
+					tags: ["project:config"],
+					metadata: { harness: "antigravity" },
+				},
+			],
+		});
+	});
+
 	it("injects visible mental models and an exact session binding", async () => {
 		mentalModelsEnabled = true;
 		await writeBridgeConfig();

@@ -4,7 +4,7 @@ import { createHindsightClient, type HindsightApi, type MentalModelSummary } fro
 import { ensureMentalModels, mentalModelVisibleForTags, resolveSeedsForScope } from "../hindsight/mental-models";
 import { resolvePrimaryProjectRoot } from "../hindsight/project-root";
 import type { BridgeConfig } from "./config";
-import { type BridgeHarness, readHookState } from "./hook-state";
+import { type BridgeHarness, readHookState, requiresSessionBinding } from "./hook-state";
 
 export interface BridgeRuntime {
 	config: BridgeConfig;
@@ -36,15 +36,15 @@ export async function resolveBridgeToolRuntime(
 ): Promise<BridgeRuntime> {
 	const runtime = await createBridgeRuntime(config, binding.cwd);
 	if (!binding.session_id) {
-		if (harness === "codex")
-			throw new Error("Codex memory tools require the session_id from the latest hook binding.");
+		if (requiresSessionBinding(harness))
+			throw new Error(`${harness} memory tools require the session_id from the latest hook binding.`);
 		// Grok/Amp may not expose hook context to the agent. Explicit cwd still
 		// provides deterministic per-call project scope, without inventing provenance.
 		return runtime;
 	}
 	const state = await readHookState(harness, binding.session_id);
 	if (!state) {
-		throw new Error("No hook state for this session. Run the matching SessionStart or UserPromptSubmit hook first.");
+		throw new Error("No hook state for this session. Run the matching Hindsight hook first.");
 	}
 	if (
 		runtime.cwd !== state.cwd ||

@@ -2,14 +2,13 @@
 
 import packageJson from "../../package.json" with { type: "json" };
 import { loadBridgeConfig } from "./config";
-import type { BridgeHarness } from "./hook-state";
+import { BRIDGE_HARNESSES } from "./hook-state";
 import { type HookEvent, handleHook } from "./hooks";
 import { runMcpServer } from "./mcp";
 import { createBridgeRuntime, ensureBridgeBankAndModels, listVisibleMentalModels } from "./runtime";
 import skillText from "./SKILL.md" with { type: "text" };
 
 const VERSION = packageJson.version;
-const HARNESSES: readonly BridgeHarness[] = ["amp", "codex", "grok"];
 const HOOK_EVENTS: readonly HookEvent[] = ["session-start", "user-prompt-submit", "stop", "session-end"];
 
 function requiredChoice<T extends string>(value: string | undefined, choices: readonly T[], label: string): T {
@@ -82,12 +81,17 @@ async function diagnose(args: string[]): Promise<void> {
 }
 
 async function hook(args: string[]): Promise<void> {
-	const harness = requiredChoice(args[0], HARNESSES, "Hook harness");
+	const harness = requiredChoice(args[0], BRIDGE_HARNESSES, "Hook harness");
 	const event = requiredChoice(args[1], HOOK_EVENTS, "Hook event");
 	if (args.length !== 2) throw new Error("Hook command accepts exactly a harness and event.");
 	try {
 		const output = await handleHook(harness, event, await readHookInput());
-		if (output) process.stdout.write(`${JSON.stringify(output)}\n`);
+		if (!output) return;
+		const response =
+			harness === "antigravity"
+				? { injectSteps: [{ systemMessage: { systemMessage: output.hookSpecificOutput.additionalContext } }] }
+				: output;
+		process.stdout.write(`${JSON.stringify(response)}\n`);
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
 		process.stderr.write(`hindsight-agent-bridge hook: ${message}\n`);
@@ -95,7 +99,7 @@ async function hook(args: string[]): Promise<void> {
 }
 
 async function mcp(): Promise<void> {
-	const harness = requiredChoice(process.env.HINDSIGHT_HARNESS, HARNESSES, "HINDSIGHT_HARNESS");
+	const harness = requiredChoice(process.env.HINDSIGHT_HARNESS, BRIDGE_HARNESSES, "HINDSIGHT_HARNESS");
 	await runMcpServer(loadBridgeConfig(), harness);
 }
 
@@ -122,7 +126,7 @@ export async function runBridgeCli(args: string[] = process.argv.slice(2)): Prom
 				return 0;
 			default:
 				throw new Error(
-					"Usage: hindsight-agent-bridge --version | diagnose [--cwd PATH] [--online] --json | mcp | hook <amp|codex|grok> <session-start|user-prompt-submit|stop|session-end> | skill",
+					`Usage: hindsight-agent-bridge --version | diagnose [--cwd PATH] [--online] --json | mcp | hook <${BRIDGE_HARNESSES.join("|")}> <${HOOK_EVENTS.join("|")}> | skill`,
 				);
 		}
 	} catch (error) {

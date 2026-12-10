@@ -15,7 +15,13 @@ import bindingTemplate from "./binding.md" with { type: "text" };
 import { loadBridgeConfig } from "./config";
 import { type BridgeHarness, hookDocumentId, type HookState, readHookState, writeHookState } from "./hook-state";
 import { type BridgeRuntime, createBridgeRuntime, ensureBridgeBankAndModels } from "./runtime";
-import { parseCodexTranscript, parseGrokTranscript, resolveGrokTranscriptPath } from "./transcripts";
+import {
+	parseAntigravityTranscript,
+	parseClaudeTranscript,
+	parseCodexTranscript,
+	parseGrokTranscript,
+	resolveGrokTranscriptPath,
+} from "./transcripts";
 
 export type HookEvent = "session-start" | "user-prompt-submit" | "stop" | "session-end";
 
@@ -68,14 +74,27 @@ function inlineMessages(value: unknown): HindsightMessage[] | undefined {
 	});
 }
 
-function normalizeHookInput(harness: BridgeHarness, input: unknown): NormalizedHookInput {
+function normalizeHookInput(harness: BridgeHarness, input: unknown, event: HookEvent): NormalizedHookInput | undefined {
 	const record = inputRecord(input);
-	if (harness === "codex" || harness === "amp") {
+	if (harness === "antigravity") {
+		const cwd = optionalString(record.cwd);
+		const transcriptPath = optionalString(record.transcriptPath);
+		// Global hooks are shared with the App and IDE, which use other data directories.
+		const sessionId =
+			/(?:^|[\\/])antigravity-cli[\\/]brain[\\/]([^\\/]+)[\\/]\.system_generated[\\/]logs[\\/]transcript\.jsonl$/.exec(
+				transcriptPath ?? "",
+			)?.[1];
+		if (!cwd || !sessionId || sessionId !== record.conversationId) return undefined;
+		if (event === "stop" && record.fullyIdle === false) return undefined;
+		return { sessionId, cwd, transcriptPath, prompt: optionalString(record.lastUserInput) };
+	}
+	if (harness === "claude" && (record.agent_id || process.env.GROK_HOOK_EVENT)) return undefined;
+	if (harness !== "grok") {
 		return {
 			sessionId: requiredString(record.session_id, "session_id"),
 			cwd: requiredString(record.cwd, "cwd"),
 			prompt: optionalString(record.prompt ?? record.user_prompt),
-			transcriptPath: harness === "codex" ? optionalString(record.transcript_path) : undefined,
+			transcriptPath: harness === "amp" ? undefined : optionalString(record.transcript_path),
 			messages: harness === "amp" ? inlineMessages(record.messages) : undefined,
 		};
 	}
@@ -111,14 +130,18 @@ async function readTranscript(harness: BridgeHarness, input: NormalizedHookInput
 		if (!input.messages) throw new Error("Hook payload is missing messages.");
 		return { source: "Amp hook payload", messages: input.messages };
 	}
-	const source =
-		harness === "codex"
-			? requiredString(input.transcriptPath, "transcript_path")
-			: await resolveGrokTranscriptPath(input.cwd, input.sessionId);
-	return {
-		source,
-		messages: harness === "codex" ? await parseCodexTranscript(source) : await parseGrokTranscript(source),
-	};
+	if (harness === "grok") {
+		const source = await resolveGrokTranscriptPath(input.cwd, input.sessionId);
+		return { source, messages: await parseGrokTranscript(source) };
+	}
+	const source = requiredString(input.transcriptPath, "transcript path");
+	const messages =
+		harness === "claude"
+			? await parseClaudeTranscript(source, input.sessionId)
+			: harness === "antigravity"
+				? await parseAntigravityTranscript(source)
+				: await parseCodexTranscript(source);
+	return { source, messages };
 }
 
 function setCursor(state: HookState, transcript: HookTranscript): void {
@@ -189,9 +212,26 @@ async function bindHookState(
 		(!state.cursor || state.needsBoundary) &&
 		(input.transcriptPath || input.messages)
 	) {
-		const transcript = await readTranscript(harness, input);
+		let transcript: HookTranscript;
+		try {
+			transcript = await readTranscript(harness, input);
+		} catch (error) {
+			if (
+				(harness !== "claude" && harness !== "antigravity") ||
+				!input.transcriptPath ||
+				(error as NodeJS.ErrnoException).code !== "ENOENT"
+			) {
+				throw error;
+			}
+			// A fresh session can start before the host creates its transcript.
+			transcript = { source: input.transcriptPath, messages: [] };
+		}
 		const last = transcript.messages.at(-1);
-		if (event === "user-prompt-submit" && last?.role === "user" && last.content === input.prompt) {
+		if (
+			(event === "user-prompt-submit" || harness === "antigravity") &&
+			last?.role === "user" &&
+			last.content === input.prompt
+		) {
 			transcript.messages.pop();
 		}
 		setCursor(state, transcript);
@@ -275,11 +315,13 @@ export async function handleHook(
 	event: HookEvent,
 	input: unknown,
 ): Promise<HookOutput | undefined> {
-	const normalized = normalizeHookInput(harness, input);
+	const normalized = normalizeHookInput(harness, input, event);
+	if (!normalized) return undefined;
 	const runtime = await createBridgeRuntime(loadBridgeConfig(), normalized.cwd);
 	const { state, bindingChanged } = await bindHookState(harness, event, normalized, runtime);
 	if (event === "stop" || event === "session-end") {
-		await stop(state, normalized, runtime, event === "session-end");
+		// Antigravity has no SessionEnd hook; save completed turns at Stop.
+		await stop(state, normalized, runtime, event === "session-end" || harness === "antigravity");
 		return undefined;
 	}
 	const projectChanged = state.pendingProjectContext === true;
